@@ -1,0 +1,43 @@
+# Deploy TerriaMap to Netlify on push (set NETLIFY_AUTH_TOKEN + NETLIFY_SITE_ID in repo secrets).
+name: Deploy to Netlify
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone TerriaJS (file:../terriajs dependency)
+        run: |
+          git clone --depth 1 --branch "8.12.2" https://github.com/TerriaJS/terriajs.git ../terriajs
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: yarn
+
+      - name: Install and build
+        env:
+          NODE_OPTIONS: --max_old_space_size=8192
+        run: |
+          yarn install --frozen-lockfile --network-timeout 600000
+          yarn gulp release
+
+      - name: Deploy to Netlify
+        uses: nwtgck/actions-netlify@v3.0
+        with:
+          publish-dir: "./wwwroot"
+          functions-dir: "./netlify/functions"
+          production-deploy: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          deploy-message: "Deploy from GitHub Actions"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        timeout-minutes: 10

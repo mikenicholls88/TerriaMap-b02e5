@@ -1,132 +1,81 @@
-<!-- This document should be in two places: TerriaJS/terriajs and TerriaJS/TerriaMap. Make sure you update both copies when you change this document. --->
+# Deploy TerriaMap to AWS (one command)
 
-Most of our production TerriaJS-based sites are hosted on Amazon Web Services (AWS). This page describes how to use the automated AWS deployment mechanism available in TerriaMap. There are, of course, countless other ways to deploy to AWS.
+TerriaMap runs as a **single Docker container** (`terriajs-server` on port 3001). The simplest AWS path is:
+
+1. Build the image (TerriaJS is bundled automatically).
+2. Push to **Amazon ECR**.
+3. Launch one **EC2** instance via CloudFormation.
+
+No database. No separate static host or proxy functions.
 
 ## Prerequisites
 
-### awscli
+- [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) with credentials (`aws sts get-caller-identity`)
+- [Docker](https://docs.docker.com/get-docker/)
+- Node 20+ and Yarn 1.x (for the Docker build context), **or** run from a machine that already ran `yarn setup`
 
-Deploying requires a recent version of `awscli`. It's recommended to install and maintain this using python's `pip` as the Homebrew and Ubuntu packages are quite old.
+Optional: `export AWS_PROFILE=your-profile` and `export AWS_REGION=ap-southeast-2` (default region).
 
-```sh
-pip install awscli
+## One-step deploy
+
+From the repository root:
+
+```bash
+chmod +x deploy/aws/one-click-deploy.sh
+./deploy/aws/one-click-deploy.sh
 ```
 
-### AWS credentials
+Or via npm/yarn:
 
-You must have an `awscli` configuration profile (in `~/.aws/config`) with a name that matches `awsProfile` in `package.json`. e.g.
-
-```
-[profile terria]
-aws_access_key_id=YOUR_ACCESS_KEY
-aws_secret_access_key=YOUR_SECRET_ACCESS_KEY
+```bash
+yarn deploy:aws
 ```
 
-## package.json
+When the stack finishes, the script prints a **Map URL** (`http://<public-ip>/`). Allow **2–3 minutes** after `CREATE_COMPLETE` for the instance to pull the image and start the container.
 
-Various parameters controlling AWS deployment are specified in `package.json`. They are:
+### Teardown
 
-- `awsProfile` - The AWS profile to use (see AWS credentials above) when interacting with AWS.
-- `awsS3PackagesPath` - The S3 path to which to copy the deployment .tar.gz.
-- `awsRegion` - The AWS region in which to create resources.
-- `awsEc2InstanceType` - The type of EC2 instance to use.
-- `awsEc2ImageId` - The ID of the EC2 image to use.
-- `awsKeyName` - The name of a key that may be used to SSH to the EC2 instance.
-- `awsS3ServerConfigOverridePath` - The path to a file on S3 containing any overrides to `devserverconfig.json`.
-- `awsS3ClientConfigOverridePath` - The path to a file on S3 containing any overrides to `wwwroot/config.json`.
-
-You can customize these settings by changing `package.json`, or by using `npm config` to override the setting locally, for example;
-
-```
-npm config set terriajs-map:awsProfile myprofilename
+```bash
+aws cloudformation delete-stack --stack-name terriamap
 ```
 
-## stack.json
+Also delete the ECR repository if you no longer need it.
 
-You will need to modify [deploy/aws/stack.json](https://github.com/TerriaJS/TerriaMap/blob/master/deploy/aws/stack.json) to match your environment. In particular, you will need to change:
+## What gets created
 
-- `Parameters.HostedZoneName.Default`: This is the domain name where a DNS record for the deployment will be created.
-- `SSLCertificateId` in `Resources.ElasticLoadBalancer.Listeners`: The SSL certificate to use for HTTPS connections to the deployment. If you don't have a certificate or don't want to support HTTPS, remove the entire listener with `"LoadBalancerPort": "443"`.
-- `terriamap-sharing` in `Resources.S3Role.Properties.Policies.PolicyDocument.Statement`: This authorizes the EC2 instances to access an S3 bucket to be used to store JSON blobs for the sharing feature. You will want to create a bucket for this purpose and add its name here.
+| Resource | Purpose |
+|----------|---------|
+| ECR repository `terriamap` | Stores your Docker image |
+| CloudFormation stack `terriamap` | EC2 + security group (port 80) + IAM (ECR pull) |
+| EC2 instance | Runs `docker run -p 80:3001 <image>` |
 
-## Getting ready to deploy
+Template: [deploy/aws/cloudformation/terriamap-ec2.yaml](../../deploy/aws/cloudformation/terriamap-ec2.yaml)
 
-Prior to deploying, please tag the release with the date, e.g.
+## Customization
 
-```
-git tag -a 2016-05-17 -m '2016-05-17 release'
-```
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `AWS_PROFILE` | `default` | AWS CLI profile |
+| `AWS_REGION` | `ap-southeast-2` | Region for ECR and stack |
+| `STACK_NAME` | `terriamap` | CloudFormation stack name |
+| `ECR_REPO` | `terriamap` | ECR repository name |
+| `IMAGE_TAG` | `latest` | Docker tag |
+| `KEY_NAME` | _(empty)_ | Optional EC2 SSH key pair |
 
-This is used to name the CloudFormation stack, so it's important to get it right. Before deploying, double check that the tag is correct with:
+For HTTPS, custom domains, or autoscaling, use [deploy/helm](../../deploy/helm) or [deploy/kubernetes](../../deploy/kubernetes) instead of this demo stack.
 
-```
-git describe
-```
+## Legacy Terria v7 deploy (tag + Auto Scaling + Route 53)
 
-Also run:
+The old `yarn deploy` flow (S3 tarball, Auto Scaling Group, ELB, date-based git tags) lives on the **`master`** branch and targeted TerriaJS 7. It is **not** maintained on `main`. See [deploying-to-aws-legacy.md](./deploying-to-aws-legacy.md) if you still need that process.
 
-```
-git status
-```
+## Other AWS options
 
-and make sure your working directory is clean and that all changes are pushed to the remote origin repository. This is generally the only time that you want to commit changes to `package-lock.json` if you've updated any npm packages.
+| Approach | When to use |
+|----------|-------------|
+| **Docker + ECS/Fargate or EKS** | Production, HA, private VPC |
+| **[deploy/helm](../../deploy/helm)** | Kubernetes on AWS |
+| **Netlify / Vercel** | Static + serverless proxy ([deploy/DEPLOY.md](../../deploy/DEPLOY.md)) — good for demos, not full `terriajs-server` |
 
-Once you're happy with your release, remember to push the tag.
+---
 
-```
-git push origin 2016-05-17
-```
-
-## Deploy
-
-Deployment is initiated via `npm` scripts. A full production deployment may be initiated with:
-
-```
-yarn deploy
-```
-
-Once the stack starts up, it will be available at `terriajs-map-2016-05-17.terria.io`, where `terriajs-map` is the name of the project in `package.json` and `2016-05-17` is the output of `git describe` (that's why you should tag before starting a deployment).
-
-The following npm scripts are available:
-
-- `deploy` - Removes the `node_modules` directory, runs `npm install`, and launches the `deploy-without-reinstall` script.
-- `deploy-without-reinstall` - Runs `gulp clean` (which removes the `wwwroot/build` directory) and `gulp release`, and then launches the `deploy-current` script.
-- `deploy-current` - Gets the two configuration override files specified in package.json from S3, builds a package (.tar.gz), uploads it to S3, and spins up a CloudFormation stack.
-
-The CloudFormation stack has the following AWS resources:
-
-- Elastic Load Balancer
-- EC2 Security Group
-- Auto Scaling Group
-- Launch Configurartion
-- Route 53 Record Set
-
-Instances in the Auto Scaling group are bootstrapped using the supplied `user-data` file.
-
-The process of starting a new stack takes about 5 minutes but it can take a further 15 minutes for the DNS to propagate.
-
-### Test stack
-
-Each stack is automatically assigned its own URL based on the name of the stack. e.g.
-
-```
-https://terriajs-map-2016-05-17.terria.io/
-```
-
-**If you don't see your release immediately, don't panic! It can take 10 minutes or so to appear.**
-
-### Update DNS alias
-
-Once you're satisfied the release is working, change the staging environment DNS record to point to the new stack using the Route 53 Console.
-
-```
-map.terria.io -> terriajs-map-2016-05-17.terria.io
-```
-
-### Troubleshooting
-
-The default Mac OS `tar` command [causes trouble](http://superuser.com/questions/318809/linux-os-x-tar-incompatibility-tarballs-created-on-os-x-give-errors-when-unt). You'll need to replace it with `gtar`, eg. using Homebrew.
-
-## After releasing
-
-Make sure you delete the old CloudFormation stacks for the previous version of the app. Otherwise they'll keep running (and costing money!).
+_This document should stay in sync with TerriaJS docs when copied to the terriajs repository._

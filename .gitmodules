@@ -1,0 +1,4 @@
+[submodule "terriajs"]
+	path = terriajs
+	url = https://github.com/TerriaJS/terriajs.git
+	branch = 8.12.2

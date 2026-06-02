@@ -1,0 +1,97 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  TerriaMap — single EC2 instance running the official Docker image (terriajs-server on port 3001).
+  Intended for demos and small deployments. For production, use ECS/Kubernetes/Helm in deploy/helm.
+
+Parameters:
+  ImageUri:
+    Type: String
+    Description: Full ECR image URI including tag (e.g. 123456789.dkr.ecr.ap-southeast-2.amazonaws.com/terriamap:latest)
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues:
+      - t3.small
+      - t3.medium
+      - t3.large
+  KeyName:
+    Type: String
+    Default: ""
+    Description: Optional EC2 SSH key pair name (leave empty for no SSH)
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: VPC for the instance (default VPC is fine)
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Public subnet with internet access
+
+Conditions:
+  HasKeyName: !Not [!Equals [!Ref KeyName, ""]]
+
+Resources:
+  TerriaMapInstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly
+
+  TerriaMapInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref TerriaMapInstanceRole
+
+  TerriaMapSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: TerriaMap HTTP access
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: TerriaMap web UI
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+
+  TerriaMapInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Sub "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref TerriaMapInstanceProfile
+      KeyName: !If [HasKeyName, !Ref KeyName, !Ref AWS::NoValue]
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: true
+          DeviceIndex: 0
+          GroupSet:
+            - !Ref TerriaMapSecurityGroup
+          SubnetId: !Ref SubnetId
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y docker
+          systemctl enable --now docker
+          REGION=$(curl -s http://169.254.169.254/latest/meta-data/placement/region)
+          aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin $(echo "${ImageUri}" | cut -d/ -f1)
+          docker pull "${ImageUri}"
+          docker run -d --name terriamap --restart unless-stopped -p 80:3001 "${ImageUri}"
+
+Outputs:
+  MapUrl:
+    Description: Open this URL in a browser (may take 2–3 minutes after stack CREATE_COMPLETE)
+    Value: !Sub "http://${TerriaMapInstance.PublicIp}/"
+  InstanceId:
+    Value: !Ref TerriaMapInstance
+  PublicIp:
+    Value: !GetAtt TerriaMapInstance.PublicIp

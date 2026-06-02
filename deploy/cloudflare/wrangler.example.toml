@@ -1,0 +1,29 @@
+# Copy to wrangler.toml and set your account + domain.
+# One-step deploy: yarn deploy:cloudflare
+
+name = "terriamap"
+main = "src/index.js"
+compatibility_date = "2025-06-02"
+workers_dev = true
+
+# Uncomment and set your account (or use `wrangler whoami` after login):
+# account_id = "YOUR_CLOUDFLARE_ACCOUNT_ID"
+
+[assets]
+directory = "../../wwwroot"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = [
+  "/proxy",
+  "/proxy/*",
+  "/serverconfig",
+  "/serverconfig/*",
+  "/api/mcp",
+  "/api/mcp/*",
+  "/proj4def/*"
+]
+
+# Optional custom domain (requires DNS in Cloudflare):
+# [[routes]]
+# pattern = "maps.example.com"
+# custom_domain = true

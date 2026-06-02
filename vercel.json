@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "bash deploy/bootstrap.sh",
+  "outputDirectory": "wwwroot",
+  "installCommand": "echo \"Using deploy/bootstrap.sh\"",
+  "framework": null,
+  "rewrites": [
+    { "source": "/proxy/(.*)", "destination": "/api/proxy/$1" },
+    { "source": "/serverconfig", "destination": "/api/serverconfig" },
+    { "source": "/serverconfig/", "destination": "/api/serverconfig" },
+    { "source": "/api/mcp", "destination": "/api/mcp" },
+    { "source": "/api/mcp/(.*)", "destination": "/api/mcp/$1" }
+  ],
+  "functions": {
+    "api/**/*.js": {
+      "maxDuration": 60
+    }
+  }
+}

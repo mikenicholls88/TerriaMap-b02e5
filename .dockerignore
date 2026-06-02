@@ -1,0 +1,10 @@
+node_modules
+.git
+.deploy
+deploy/cloudflare/node_modules
+**/.wrangler
+**/work
+*.log
+.DS_Store
+.env
+.projects

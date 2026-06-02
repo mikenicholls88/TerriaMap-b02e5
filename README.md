@@ -6,7 +6,44 @@
 
 This is a complete website built using the TerriaJS library. See the [TerriaJS README](https://github.com/TerriaJS/TerriaJS) for information about TerriaJS, and getting started using this repository.
 
-For instructions on how to deploy your map, see [the documentation here](doc/deploying/deploying-to-aws.md).
+## One-step deploy
+
+TerriaMap needs a **build** (`wwwroot`) plus **`/proxy`** and **`/serverconfig`** (no database). Pick a host:
+
+| Platform | Launch | Notes |
+|----------|--------|-------|
+| **Netlify** | [![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/mikenicholls88/TerriaMap) | [`netlify.toml`](netlify.toml) — `deploy/bootstrap.sh` clones TerriaJS and runs `gulp release` |
+| **Vercel** | [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/mikenicholls88/TerriaMap&project-name=terriamap&build-command=bash%20deploy%2Fbootstrap.sh&output-directory=wwwroot) | [`vercel.json`](vercel.json) + [`api/`](api/) proxy routes |
+| **Fly.io** | `fly launch --no-deploy` → `yarn deploy:fly` | [`fly.toml`](fly.toml) — Docker + `terriajs-server` |
+| **Cloudflare** | `yarn deploy:cloudflare` | [`deploy/cloudflare/`](deploy/cloudflare/) — Workers + static assets |
+| **AWS** | `yarn deploy:aws` | [doc/deploying/deploying-to-aws.md](doc/deploying/deploying-to-aws.md) |
+
+**Local:** `yarn setup` then `yarn start` → http://localhost:3001  
+
+Full platform notes and env vars: [deploy/DEPLOY.md](deploy/DEPLOY.md).  
+Upstream PRs: swap `mikenicholls88/TerriaMap` for `TerriaJS/TerriaMap` in the button URLs, or run `GITHUB_FORK=TerriaJS/TerriaMap ./deploy/preview-fork-deploy.sh`.
+
+### Quick commands (CLI)
+
+```bash
+# Local
+yarn setup && yarn start
+
+# Cloudflare Workers (after: npx wrangler login)
+yarn deploy:cloudflare
+
+# Fly.io (after: fly auth login && fly launch --no-deploy)
+yarn deploy:fly
+
+# Netlify (after: npx netlify login && netlify init)
+yarn gulp release && npx netlify deploy --prod --dir wwwroot --functions netlify/functions
+
+# Vercel (after: npx vercel login)
+npx vercel deploy --prod
+
+# AWS
+yarn deploy:aws
+```
 
 To get in touch:
 

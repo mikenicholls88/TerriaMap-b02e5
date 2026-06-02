@@ -1,0 +1,23 @@
+# TerriaMap — static wwwroot + Netlify Functions (proxy, serverconfig).
+# No database required; catalog data is static JSON + proxied external geospatial APIs.
+
+[build]
+  command = "bash deploy/bootstrap.sh"
+  publish = "wwwroot"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NODE_OPTIONS = "--max_old_space_size=8192"
+  YARN_VERSION = "1.22.22"
+  NPM_FLAGS = "--legacy-peer-deps"
+
+# SPA fallback (static files are served first by Netlify)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+  conditions = {Role = ["not-found"]}
+
+[context.production]
+  environment = { NODE_ENV = "production" }

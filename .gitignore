@@ -29,3 +29,14 @@ yarn-error.log
 
 package-lock.json
 .nvmrc
+
+.projects/cache
+.projects/vault
+.env
+.env.local
+
+# Local TerriaJS clone (bootstrap.sh creates ./terriajs at build time)
+/terriajs/
+
+deploy/cloudflare/node_modules/
+deploy/cloudflare/.wrangler/
